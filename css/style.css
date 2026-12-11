@@ -1,0 +1,538 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  cursor: none !important;
+}
+
+:root {
+  --bg-purple: linear-gradient(135deg, #b8add1 0%, #9b8eb9 100%);
+  --text-dark: #1e1926;
+  --text-light: #ffffff;
+}
+
+body {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  font-family: 'Hahmlet', serif;
+  background: var(--bg-purple);
+  color: var(--text-dark);
+  user-select: none;
+}
+
+/* 모든 텍스트 서서히 페이드인 */
+.fade-text {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 1.1s ease, transform 1.1s ease;
+}
+
+.frame.active .fade-text {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* 왼쪽 고정 도구 바 */
+.tool-bar {
+  position: fixed;
+  left: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: rgba(25, 20, 35, 0.72);
+  padding: 12px 10px;
+  border-radius: 40px;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.tool-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.25s ease;
+}
+
+.tool-btn:hover,
+.tool-btn.active {
+  background: #ffffff;
+  color: #1e1926;
+  transform: scale(1.08);
+}
+
+/* 커스텀 커서 */
+.custom-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 36px;
+  height: 36px;
+  pointer-events: none;
+  z-index: 9999;
+  transform: translate(-25%, -15%);
+  background-size: contain;
+  background-repeat: no-repeat;
+  transition: width 0.15s ease, height 0.15s ease;
+}
+
+.custom-cursor.hand-mode {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ffffff' stroke='%231e1926' stroke-width='2' d='M13 4a2 2 0 0 1 2 2v8h1.5a2 2 0 0 1 2 2v1h1.5a2 2 0 0 1 2 2v4c0 3.5-2.8 6-6.5 6h-3c-2.5 0-4.3-1.1-5.8-2.9l-3.2-3.8a1.8 1.8 0 0 1 2.6-2.4L9 21.5V6a2 2 0 0 1 2-2h2z'/%3E%3C/svg%3E");
+}
+
+.custom-cursor.coin-mode {
+  width: 110px;
+  height: 110px;
+  transform: translate(-20%, -20%);
+  background-image: url("images/hand-coin.png");
+}
+
+.custom-cursor.flashlight-mode {
+  width: 32px;
+  height: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='6' fill='%23fff6b3' stroke='%231e1926' stroke-width='2'/%3E%3C/svg%3E");
+}
+
+/* 손전등 스포트라이트 오버레이 */
+.flashlight-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 900;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  background: radial-gradient(
+    circle 150px at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 250, 210, 0.15) 0%,
+    rgba(10, 8, 16, 0.78) 100%
+  );
+}
+
+body.flashlight-active .flashlight-overlay {
+  opacity: 1;
+}
+
+/* 프레임 공통 */
+.stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.frame {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 100px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.85s ease, visibility 0.85s ease;
+}
+
+.frame.active {
+  opacity: 1;
+  visibility: visible;
+}
+
+.frame.dark-bg {
+  background: #000000;
+  color: #ffffff;
+}
+
+/* ==================================================
+   Frame 1 -> Frame 2: 확대하면서 크롭되는 전환 연출
+   ================================================== */
+.split-layout {
+  display: flex;
+  align-items: center;
+  gap: 56px;
+  max-width: 1150px;
+}
+
+.photo-crop-frame {
+  position: relative;
+  width: 480px;
+  height: 390px;
+  max-width: 46vw;
+  overflow: hidden;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+  background: #1a1a1a;
+}
+
+.photo-base {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Frame 2 활성화 시: picture-1이 확대되며 크롭된 후 picture-2로 교차 */
+.photo-zoom-from {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: 62% 45%;
+  transform: scale(1);
+  opacity: 1;
+  transition: transform 1.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.9s ease 0.45s;
+}
+
+.photo-zoom-to {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.18);
+  opacity: 0;
+  transition: transform 1.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.9s ease 0.35s;
+}
+
+.frame[data-frame="2"].active .photo-zoom-from {
+  transform: scale(1.75);
+  opacity: 0;
+}
+
+.frame[data-frame="2"].active .photo-zoom-to {
+  transform: scale(1);
+  opacity: 1;
+}
+
+.story-text {
+  font-size: 1.35rem;
+  line-height: 1.85;
+  word-break: keep-all;
+}
+
+/* ==================================================
+   Frame 3 -> Frame 4: 타이틀 서서히 나타남
+   ================================================== */
+.center-layout {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.character-img {
+  height: 62vh;
+  object-fit: contain;
+}
+
+.main-title {
+  position: absolute;
+  font-size: 4.2rem;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+  letter-spacing: 0.04em;
+}
+
+.slow-title-fade {
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+  transition: opacity 1.8s ease 0.3s, transform 1.8s ease 0.3s;
+}
+
+.frame[data-frame="4"].active .slow-title-fade {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* ==================================================
+   Frame 5: 손바닥 위 청년A
+   ================================================== */
+.palm-layout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 1150px;
+}
+
+.palm-group {
+  position: relative;
+  width: 55%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.character-on-palm {
+  height: 46vh;
+  margin-bottom: -45px;
+  z-index: 2;
+}
+
+.hand-palm-img {
+  width: 100%;
+  max-width: 600px;
+}
+
+.right-text {
+  width: 38%;
+}
+
+/* Frame 6 & 7: 집 그리드 & 랜덤 동전 긁기 */
+.house-grid-full,
+.house-grid-scratch {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 28px 42px;
+  width: 100%;
+  max-width: 1160px;
+  place-items: center;
+}
+
+.house-item {
+  position: relative;
+  width: 115px;
+  height: 115px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.house-item img.house-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: opacity 0.45s ease, transform 0.25s ease;
+}
+
+.house-item:hover img.house-img {
+  transform: scale(1.06);
+}
+
+.scratch-guide {
+  position: absolute;
+  top: 34px;
+  text-align: center;
+  font-size: 1.05rem;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.found-badge {
+  color: #c9b6ff;
+  font-weight: 600;
+  margin-left: 6px;
+}
+
+.hidden-shadow {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  background: url("images/Mini_Character.png") center/contain no-repeat;
+  filter: brightness(0) invert(1) drop-shadow(0 0 10px #b794ff);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+  z-index: 3;
+}
+
+body.flashlight-active .house-item[data-has-char="true"]:not(.revealed):hover .hidden-shadow {
+  opacity: 0.42;
+}
+
+.revealed-char {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  animation: popReveal 0.45s ease forwards;
+}
+
+@keyframes popReveal {
+  0% { transform: scale(0.6); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* Frame 8: 히키코모리 통계 & 손전등 관심 이스터에그 */
+.frame8-layout {
+  width: 100%;
+  max-width: 1080px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.stat-header {
+  text-align: left;
+  padding-left: 40px;
+}
+
+.stat-sub {
+  font-size: 1.05rem;
+  opacity: 0.85;
+  margin-bottom: 6px;
+}
+
+.stat-title {
+  font-size: 1.65rem;
+  font-weight: 600;
+}
+
+.men-stat-row {
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+  gap: 40px;
+}
+
+.person-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 32px;
+  border-radius: 20px;
+  transition: transform 0.3s ease, background 0.3s ease;
+}
+
+body.flashlight-active .person-card:hover {
+  background: rgba(255, 255, 255, 0.16);
+  transform: translateY(-4px);
+}
+
+.two-men-crop {
+  width: 240px;
+  height: 290px;
+  object-fit: cover;
+}
+
+.two-men-crop.left-man {
+  object-position: 12% center;
+}
+
+.two-men-crop.right-man {
+  object-position: 88% center;
+}
+
+.stat-info {
+  text-align: center;
+}
+
+.age-label {
+  display: block;
+  font-size: 1.15rem;
+  margin-bottom: 6px;
+}
+
+.stat-number {
+  font-size: 2.1rem;
+  font-weight: 700;
+}
+
+.easter-egg-msg {
+  text-align: center;
+  font-size: 1rem;
+  color: #2e1f47;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.easter-egg-msg.visible {
+  opacity: 0.9;
+}
+
+/* Frame 10 ~ 13: 모자의 방 & 53.4% */
+.room-single-layout {
+  display: flex;
+  align-items: center;
+  gap: 50px;
+  max-width: 1120px;
+}
+
+.room-img-half {
+  width: 52%;
+  max-height: 76vh;
+  object-fit: contain;
+}
+
+.room-full-layout {
+  position: relative;
+  width: 100%;
+  max-width: 1140px;
+  display: flex;
+  justify-content: center;
+}
+
+.room-img-full {
+  width: 92%;
+  max-height: 82vh;
+  object-fit: contain;
+  transition: filter 0.6s ease;
+}
+
+.room-img-full.dim {
+  filter: brightness(0.75);
+}
+
+.room-top-left-text {
+  position: absolute;
+  top: 16%;
+  left: 14%;
+}
+
+.room-center-white-text {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  transform: translate(-50%, -50%) !important;
+  text-align: center;
+  color: #ffffff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+
+.big-percent {
+  font-size: 4.5rem;
+  font-weight: 700;
+}
+
+/* 하단 네비게이션 */
+.nav-controls {
+  position: fixed;
+  bottom: 26px;
+  right: 36px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: rgba(25, 20, 35, 0.72);
+  color: #ffffff;
+  padding: 8px 18px;
+  border-radius: 30px;
+  backdrop-filter: blur(8px);
+}
+
+.nav-btn {
+  background: none;
+  border: none;
+  color: #ffffff;
+  font-size: 1.25rem;
+  padding: 4px 8px;
+  transition: transform 0.2s ease;
+}
+
+.nav-btn:hover {
+  transform: scale(1.2);
+}
+
+.frame-indicator {
+  font-size: 0.9rem;
+  letter-spacing: 0.05em;
+}
